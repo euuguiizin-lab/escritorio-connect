@@ -335,7 +335,7 @@ addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault(); }
   if (k === 'enter') { openPanel('chatPanel'); $('chatInput').focus(); e.preventDefault(); }
-  if (k === 'm') media.toggleMic(); if (k === 'v') media.toggleCam();
+  if (k === 'm') { autoMic = false; media.toggleMic(); } if (k === 'v') media.toggleCam();
 });
 addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 addEventListener('blur', () => keys.clear());
@@ -368,7 +368,11 @@ function onRoomChange() {
   const m = ROOM_META[me.room];
   $('whereTxt').innerHTML = `Você está em <b>${esc(m.name)}</b>`;
   refreshLabels(); net.trackSoon(); net.syncRoomChannel();
+  // microfone automático: entrou numa sala, liga; voltou para a Recepção, desliga se foi ligado automaticamente
+  if (me.room !== 'recepcao') { if (!me.mic) { autoMic = true; media.setMic(true).then(() => { if (me.mic) toast(`🎙️ Microfone ligado · <b>${esc(m.name)}</b>. Aperte <b>M</b> para desligar.`, { ms: 3500 }); }); } }
+  else if (autoMic && me.mic) { autoMic = false; media.setMic(false); }
 }
+let autoMic = false;
 
 // ---------------- PIN ----------------
 let pinRoom = null, lastBump = 0;
@@ -494,6 +498,7 @@ const media = (() => {
     talking = t; document.querySelectorAll('.tile[data-uid]').forEach((el) => el.classList.toggle('talk', t.has(el.dataset.uid)));
   }, 150);
 
+  async function setMic(on) { if (!!local.mic !== on) await toggleMic(); }
   async function toggleMic() {
     try {
       if (local.mic) { local.mic.stop(); local.mic = null; analysers.delete(me.uid); }
@@ -616,9 +621,9 @@ const media = (() => {
     tileEls.forEach((el, k) => { if (!el._seen) { el.remove(); tileEls.delete(k); } });
   }
   function stopAll() { Object.values(local).forEach((t) => t?.stop()); for (const uid of [...peers.keys()]) closePeer(uid); }
-  return { toggleMic, toggleCam, toggleScreen, onSignal, renderTiles, uiButtons, stopAll, peerCount: () => peers.size, closePeer };
+  return { setMic, toggleMic, toggleCam, toggleScreen, onSignal, renderTiles, uiButtons, stopAll, peerCount: () => peers.size, closePeer };
 })();
-$('bMic').onclick = () => media.toggleMic(); $('bCam').onclick = () => media.toggleCam(); $('bScreen').onclick = () => media.toggleScreen();
+$('bMic').onclick = () => { autoMic = false; media.toggleMic(); }; $('bCam').onclick = () => media.toggleCam(); $('bScreen').onclick = () => media.toggleScreen();
 
 // ---------------- network ----------------
 const net = (() => {
